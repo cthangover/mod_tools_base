@@ -78,6 +78,11 @@ namespace Cthangover.Tools.EntityEditor
         private OptionButton modPicker;
         private FilteredList list;
         private VBoxContainer form;
+        private ScrollContainer formScroll;
+        private VBoxContainer formColumn;
+        private Control previewBlock;
+        private readonly List<Control> focusHidden = new();
+        private bool previewFocused;
         private Label emptyHint;
         private Label fileLabel;
         private LineEdit idEdit;
@@ -234,6 +239,7 @@ namespace Cthangover.Tools.EntityEditor
             var listPanel = CreateSidebar(listColumn, 320);
             main.AddChild(listPanel);
             var scroll = ViewRoot.Create<ScrollContainer>();
+            formScroll = scroll;
             scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
             scroll.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             main.AddChild(scroll);
@@ -241,6 +247,7 @@ namespace Cthangover.Tools.EntityEditor
             column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             column.AddThemeConstantOverride("separation", UiTokens.Space2);
             scroll.AddChild(column);
+            formColumn = column;
             emptyHint = ToolUi.Hint(ToolUi.Tr("tools/entity_editor/no_entity"));
             column.AddChild(emptyHint);
             form = ViewRoot.Create<VBoxContainer>();
@@ -298,6 +305,7 @@ namespace Cthangover.Tools.EntityEditor
             var preview = CreatePreviewBlock();
             if (preview != null)
             {
+                previewBlock = preview;
                 form.AddChild(preview);
             }
 
@@ -654,6 +662,56 @@ namespace Cthangover.Tools.EntityEditor
             }
         }
 
+        // ── preview focus ──────────────────────────────────────────
+        /// <summary>
+        /// True: the preview block fills the whole form area and every other row of the form is hidden (a close-up);
+        /// false: the form as usual. The block must expand vertically to take the room.
+        /// </summary>
+        protected void FocusPreview(bool on)
+        {
+            if (previewBlock == null || previewFocused == on)
+            {
+                return;
+            }
+
+            previewFocused = on;
+            formScroll.VerticalScrollMode = on ? ScrollContainer.ScrollMode.Disabled : ScrollContainer.ScrollMode.Auto;
+            formScroll.ScrollVertical = 0;
+            var vertical = on ? Control.SizeFlags.ExpandFill : Control.SizeFlags.Fill;
+            formColumn.SizeFlagsVertical = vertical;
+            form.SizeFlagsVertical = vertical;
+            previewBlock.SizeFlagsVertical = vertical;
+            if (on)
+            {
+                HideForFocus();
+                return;
+            }
+
+            foreach (var control in focusHidden)
+            {
+                control.Visible = true;
+            }
+
+            focusHidden.Clear();
+        }
+
+        private void HideForFocus()
+        {
+            if (!previewFocused)
+            {
+                return;
+            }
+
+            foreach (var control in form.GetChildren().OfType<Control>())
+            {
+                if (control != previewBlock && control.Visible)
+                {
+                    control.Visible = false;
+                    focusHidden.Add(control);
+                }
+            }
+        }
+
         // ── form ───────────────────────────────────────────────────
         /// <summary>Shows an entity in the form (null: none).</summary>
         public void Select(EntityRecord record)
@@ -704,6 +762,7 @@ namespace Cthangover.Tools.EntityEditor
             RefreshLocks(record.Data);
             suppress = false;
             RefreshBadges();
+            HideForFocus();
             OnSelectionChanged(record);
         }
 
